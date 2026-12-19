@@ -24,6 +24,8 @@ def test_order(cover, card, country):
     for i in [cover] + ([3] if cover == 2 else []) + [1, 0, 2, card] + (
             [0] if card == 0 else []) + [country, 0]:
         result = screen(s, result[1][i][1])
+    screen(s, 'step:0')
+    result = screen(s, 'fill')
     assert ('Kaspi' if not country else 'РФ') in result[0]
     assert ('Винный' in result[0]) == (cover == 2)
     assert ('С днём' in result[0]) == (card == 0)
@@ -44,6 +46,7 @@ def test_price_change():
     screen(s, 'buy:card')
     screen(s, 'step:0')
     screen(s, 'step:1')
+    screen(s, 'fill')
     a = {}
     screen(a, 'price:card', True)
     screen(a, 'save', True, '5000')
@@ -68,6 +71,40 @@ def test_back():
     screen(s, 'step:2')
     screen(s, 'back')
     assert 'Подвеска' in screen(s, 'step:0')[0]
+
+
+@pytest.mark.parametrize('route,expected', [('0','Пункт СДЭК'), ('1','Адрес'), ('post','Индекс')])
+def test_delivery(route, expected):
+    s = {}
+    screen(s, 'buy:card')
+    screen(s, 'step:0')
+    screen(s, 'step:1' if route == 'post' else 'step:0')
+    if route != 'post':
+        screen(s, 'step:' + route)
+    assert expected in screen(s, 'fill')[0]
+    screen(s, 'choose:0:1')
+    assert 'Примерова' in screen(s, 'review')[0]
+    screen(s, 'confirm')
+    k = s['order']
+    query("UPDATE products SET price=10 WHERE id='card'")
+    a = {}
+    screen(a, 'fee:' + k, True)
+    assert 'Введите' in screen(a, 'save', True, '-1')[0]
+    assert 'Итого — 9800' in screen(a, 'save', True, '900')[0]
+    screen(a, 'fee:' + k, True)
+    assert 'Итого — 8900' in screen(a, 'save', True, '0')[0]
+    assert 'DEMO-1-' in screen(a, 'assign:' + k + ':1', True)[0]
+    assert 'Доступ закрыт' in screen({}, 'fee:' + k)[0]
+    screen(s, 'route')
+    assert not s['recipient']
+
+
+def test_legacy():
+    query("INSERT INTO orders(id,summary,status) VALUES(?,?,?)", 'old',
+          'Изделие — 200 ₸\\nДоставка отдельно, расчёт вручную', 'Новый')
+    a = {}
+    screen(a, 'fee:old', True)
+    assert 'Итого — 250' in screen(a, 'save', True, '50')[0]
 
 
 def test_dispatch():

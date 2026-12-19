@@ -8,7 +8,7 @@ from aiogram.fsm.storage.memory import SimpleEventIsolation
 from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from dotenv import load_dotenv
 
-from shop import STATUSES, init, key, place, query, receipt, steps
+from shop import STATUSES, delivery, init, key, place, query, receipt, steps
 
 dp = Dispatcher(events_isolation=SimpleEventIsolation())
 HOME = ('В каталог', 'catalog')
@@ -28,29 +28,69 @@ def screen(s, action, admin=False, value='', photo=None):
         rows = query('SELECT * FROM products WHERE id=? AND active=1', arg)
         if not rows:
             return 'Товар скрыт', [HOME]
-        s.update(product=rows[0], answers={}, order=key())
+        s.update(product=rows[0], answers={}, order=key(), recipient={})
         p = rows[0]
         return f"{p['name']} • {p['price']} ₸\n{NOTICE}", [
             ('Настроить' if arg == 'diary' else 'Оформить', 'step'), HOME], p['photo']
+    if cmd in ('fill', 'fields', 'pick', 'choose', 'review', 'route'):
+        a, r = s['answers'], s['recipient']
+        fields = delivery(a)
+        if cmd == 'route':
+            for k in ('Получение', 'Доставка', 'Страна'):
+                a.pop(k, None)
+            r.clear()
+            return screen(s, 'step')
+        if cmd == 'fill':
+            r.update({k: v[0] for k, v in fields.items()})
+        if cmd == 'choose':
+            index, option = map(int, arg.split(':'))
+            k = list(fields)[index]
+            r[k] = fields[k][option]
+            cmd = 'fields'
+        if cmd == 'pick':
+            k = list(fields)[int(arg)]
+            return k + ' • только тестовые варианты', [
+                (v, f'choose:{arg}:{j}') for j, v in enumerate(fields[k])] + [('← Назад', 'fields')]
+        if cmd == 'fields':
+            return 'Получатель • выберите поле для изменения', [
+                (f'{k} · {r.get(k, "Выбрать")}', f'pick:{i}') for i,k in enumerate(fields)] + (
+                [('Проверить заказ', 'review')] if r.keys() == fields.keys() else []) + [
+                ('Изменить страну или доставку', 'route'), HOME]
+        return receipt(s['product'], a, r), [('Подтвердить тестовый заказ', 'confirm'),
+            ('Изменить получателя', 'fields'), ('Изменить страну или доставку', 'route'),
+            ('← Назад', 'back'), HOME]
     if cmd in ('step', 'back', 'confirm'):
         p, a = s['product'], s['answers']
         if cmd == 'confirm':
-            if place(p, a, s['order']):
-                return f"Тестовый заказ №{s['order']} создан.\n{receipt(p,a)}", [HOME]
+            if place(p, a, s['order'], s['recipient']):
+                return f"Тестовый заказ №{s['order']} создан.\n{receipt(p,a,s['recipient'])}", [HOME]
             return 'Заказ уже принят или товар изменился. Обновите каталог.', [HOME]
         if cmd == 'back':
             a.popitem()
+            s['recipient'].clear()
         if arg:
             title, options = steps(p['id'], a)[len(a)]
             a[title] = options[int(arg)]
         path = steps(p['id'], a)
         nav = ([('← Назад', 'back')] if a else []) + [HOME]
         if len(a) == len(path):
-            return receipt(p, a), [('Подтвердить тестовый заказ', 'confirm')] + nav
+            return 'Получатель • демо\nНе вводите реальные данные. Используйте готовые примеры.', [
+                ('Заполнить тестовыми данными', 'fill'), ('Выбрать по полям', 'fields')] + nav
         title, options = path[len(a)]
         return f'{len(a)+1} • {title}', [(v, f'step:{i}') for i, v in enumerate(options)] + nav
     if not admin:
         return 'Доступ закрыт', [HOME]
+    if cmd == 'fee':
+        s['input'] = action
+        return 'Стоимость доставки в ₸ • от 0 до 9999999, только цифры', [ADMIN]
+    if cmd == 'save' and s.get('input', '').startswith('fee:'):
+        arg = s['input'].split(':')[1]
+        if not (value.isascii() and value.isdigit() and len(value) <= 7):
+            return 'Введите целое число от 0 до 9999999', [ADMIN]
+        query('''INSERT INTO shipping(order_id,fee) VALUES(?,?)
+                 ON CONFLICT(order_id) DO UPDATE SET fee=excluded.fee''', arg, int(value))
+        s.pop('input')
+        cmd = 'order'
     if cmd == 'admin':
         s.clear()
         return 'Мастерская • /admin\n' + NOTICE, [
@@ -106,12 +146,23 @@ def screen(s, action, admin=False, value='', photo=None):
     if cmd == 'paid':
         query('UPDATE orders SET paid=1-paid WHERE id=?', arg)
     if cmd == 'track':
-        query('UPDATE orders SET track=? WHERE id=?', 'DEMO-' + arg, arg)
+        return 'Выберите тестовый трек без реальной отправки', [
+            (f'DEMO-{n}-{arg}', f'assign:{arg}:{n}') for n in (1, 2)] + [('← Назад', 'order:' + arg)]
+    if cmd == 'assign':
+        arg, n = arg.split(':')
+        query('UPDATE orders SET track=? WHERE id=?', f'DEMO-{n}-{arg}', arg)
     o = query('SELECT * FROM orders WHERE id=?', arg)[0]
+    fees = query('SELECT fee FROM shipping WHERE order_id=?', arg)
+    if fees:
+        fee = fees[0]['fee']
+        base = int(o['summary'].rsplit('Изделие — ', 1)[1].split(' ₸')[0])
+        o['summary'] = o['summary'].replace('Доставка отдельно, расчёт вручную',
+                                           f'Доставка — {fee} ₸\nИтого — {base + fee} ₸')
     return (f"№{arg} · {o['status']}\n{o['summary']}\nТрек: {o['track'] or '—'}\n"
             f"Демо-оплата: {'да' if o['paid'] else 'нет'}"), [
         (v, f'status:{arg}:{i}') for i, v in enumerate(STATUSES) if v != o['status']] + [
-        ('Изменить отметку оплаты', 'paid:' + arg), ('Создать тестовый трек', 'track:' + arg),
+        ('Стоимость доставки', 'fee:' + arg),
+        ('Изменить отметку оплаты', 'paid:' + arg), ('Тестовый трек', 'track:' + arg),
         ('К заказам', 'orders:0'), ADMIN]
 
 
