@@ -107,6 +107,16 @@ def test_legacy():
     assert 'Итого — 250' in screen(a, 'save', True, '50')[0]
 
 
+def test_order_list():
+    for k, status, detail in [('a', 'Новый', 'Город — Астана'), ('b', 'В работе', 'Страна — Россия')]:
+        query('INSERT INTO orders(id,summary,status) VALUES(?,?,?)', k,
+              'Портмоне\n' + detail + '\nИзделие — 15900 ₸', status)
+    buttons = dict(screen({}, 'orders:0', True)[1])
+    assert buttons['Новый · Портмоне · Астана'] == 'order:a'
+    assert buttons['В работе · Портмоне'] == 'order:b'
+    assert '№a' in screen({}, buttons['Новый · Портмоне · Астана'], True)[0]
+
+
 def test_dispatch():
     async def run():
         bot = Bot('123456:fake')

@@ -17,6 +17,13 @@ EDIT = {'name': 'Название', 'photo': 'Фото изделия', 'price':
 NOTICE = 'Демо • не отправляйте личные данные или деньги.'
 
 
+def order_label(order):
+    name, *details = order['summary'].splitlines()
+    city = next((line.removeprefix('Город — ').strip() for line in details
+                 if line.startswith('Город — ')), '')
+    return ' · '.join(filter(None, (order['status'], name, city)))
+
+
 def screen(s, action, admin=False, value='', photo=None):
     cmd, _, arg = action.partition(':')
     if cmd == 'catalog':
@@ -136,7 +143,7 @@ def screen(s, action, admin=False, value='', photo=None):
     if cmd == 'orders':
         offset = int(arg)
         rows = query('SELECT * FROM orders ORDER BY created DESC LIMIT 11 OFFSET ?', offset)
-        buttons = [(f"№{o['id']} · {o['status']}", 'order:' + o['id']) for o in rows[:10]]
+        buttons = [(order_label(o), 'order:' + o['id']) for o in rows[:10]]
         if len(rows) > 10:
             buttons.append(('Далее →', f'orders:{offset+10}'))
         return 'Тестовые заказы' if rows else 'Заказов пока нет', buttons + [ADMIN]
