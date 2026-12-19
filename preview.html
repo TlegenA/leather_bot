@@ -1,0 +1,24 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LeatherBot · Мастерская</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f3ed;color:#352820;font:16px system-ui;margin:0}main{max-width:990px;margin:auto;padding:28px 5%}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{padding-bottom:24px;border-bottom:1px solid #d9d0c4}b,h1,h2{font-family:Georgia;font-weight:normal}b{font-size:28px}h1{font-size:clamp(33px,6vw,54px);margin:34px 0 20px;letter-spacing:-1px}h2{font-size:25px;margin:10px 0}small{color:#786457}button,input,select{font:inherit;border:1px solid #ddd2c3;padding:11px 15px;border-radius:9px;background:white;color:inherit;max-width:100%}button,select{cursor:pointer}button:hover{border-color:#984722}.on{background:#653620;color:white}nav{justify-content:start;margin:20px 0}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:16px}article{background:#fffefa;padding:16px;border:1px solid #e8ded0;border-radius:16px;margin-bottom:14px}img{width:100%;aspect-ratio:1.25;object-fit:cover;border-radius:10px}article input,article select{width:100%;margin:5px 0 12px}p{line-height:1.6}footer{margin-top:25px;color:#776858;font-size:14px}em{font-style:normal;color:#346248;background:#e3ecdf;border-radius:20px;padding:5px 11px;font-size:13px}
+</style><main><header><b>LeatherBot</b><small>МАСТЕРСКАЯ　 /　 ДЕМО</small><button onclick="location.reload()">Сбросить</button></header>
+<nav id="tabs"></nav><div id="view"></div><footer>Данные вымышлены. Изменения действуют до перезагрузки страницы. Не вводите личные данные. Оплата отключена, доставка рассчитывается вручную.</footer></main>
+<script>
+const images=['@0@','@1@','@2@']
+const products=[['Ежедневник',24900,0,true],['Портмоне',15900,1,true],['Кардхолдер',8900,2,true]]
+const orders=[[101,'Ежедневник',24900,'Кожа · Винный · Жемчуг · Шармики под золото · С любовью','Казахстан · Казпочта · Kaspi',0,false],[102,'Портмоне',15900,'Шоколад','Россия · СДЭК · РФ',1,true]]
+const statusList=['Новый','В работе','Готов','Отправлен','Завершён','Отменён']
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const money=n=>n.toLocaleString('ru-RU')+' ₸'
+function show(t=0){
+document.getElementById('tabs').innerHTML=['Заказы','Товары и цены','Витрина'].map((v,i)=>`<button class="${i===t?'on':''}" onclick="show(${i})">${v}</button>`).join('')
+let html='<h1>'+['Заказы','Ассортимент','Витрина'][t]+'</h1>'
+if(!t) html+=orders.map(([id,name,price,info,route,st,paid,track],i)=>`<article><div class=row><small>ЗАКАЗ № ${id}</small><em>${statusList[st]}</em></div><div class=row><h2>${esc(name)}</h2><strong>${money(price)}</strong></div><p>${info}<br>${route}</p><select aria-label="Статус" onchange="orders[${i}][5]=+this.value;show()">${statusList.map((v,j)=>`<option value="${j}" ${j===st?'selected':''}>${v}</option>`).join('')}</select><div class=row><button onclick="orders[${i}][6]=!${paid};show()">${paid?'✓ Оплачено · демо':'Отметить оплату'}</button><button onclick="orders[${i}][7]=true;show()">${track?'DEMO-'+id:'Создать тестовый трек'}</button></div></article>`).join('')
+else html+='<section>'+products.map(([name,price,pic,active],i)=>t===2&&!active?'':`<article><img src="${images[pic]}" alt=""><h2>${esc(name)}</h2>${t===2?`<p>${money(price)}</p><button class=on onclick="buy(${i})">Тестовый заказ</button>`:`<form onsubmit="save(event,${i})"><label>Название<input name="titleText" required maxlength="40" value="${esc(name)}"></label><label>Цена, ₸<input type=number name="cost" required min=1 max=9999999 value="${price}"></label><div class=row><button class=on>Сохранить</button><button type=button onclick="products[${i}][3]=!${active};show(1)">${active?'Скрыть':'Показать'}</button></div></form>`}</article>`).join('')+'</section>'+(t===1?'<button onclick="products.unshift([\'Новое изделие\',10000,2,false]);show(1)">+ Добавить товар</button>':products.some(p=>p[3])?'':'Все товары скрыты')
+document.getElementById('view').innerHTML=html
+}
+function save(e,i){e.preventDefault();const f=e.target.elements,n=f.titleText.value.trim();if(!n)return;products[i][0]=n;products[i][1]=+f.cost.value;show(1)}
+function buy(i){let [n,p]=products[i];orders.unshift([101+orders.length,n,p,'Стандартная комплектация','Казахстан · СДЭК · Kaspi',0,false]);show()}
+show()
+</script></html>
